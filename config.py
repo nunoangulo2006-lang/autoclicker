@@ -34,6 +34,11 @@ class Config:
     limit_clicks: int = 0           # 0 = sin límite
     limit_seconds: float = 0.0      # 0 = sin límite
     hotkey: str = "f6"              # tecla para activar/desactivar
+    record_hotkey: str = "f9"       # empezar/parar la grabación de una macro
+    play_hotkey: str = "f10"        # reproducir/parar la macro seleccionada
+    macro: str = ""                 # macro seleccionada
+    macro_repeat: int = 1           # veces que se repite (0 = sin fin)
+    macro_speed: float = 1.0        # 2.0 = el doble de rápido
 
     def validate(self) -> "Config":
         self.cps = min(max(float(self.cps), 0.1), 1000.0)
@@ -50,9 +55,19 @@ class Config:
         self.jitter = min(max(float(self.jitter), 0.0), 0.5)
         self.limit_clicks = max(int(self.limit_clicks), 0)
         self.limit_seconds = max(float(self.limit_seconds), 0.0)
-        self.hotkey = str(self.hotkey or "f6").lower()
-        if self.hotkey == "esc":  # Esc está reservado para cancelar/salir
-            self.hotkey = "f6"
+        self.macro = str(self.macro or "")
+        self.macro_repeat = max(int(self.macro_repeat), 0)
+        self.macro_speed = min(max(float(self.macro_speed), 0.1), 10.0)
+
+        # Teclas rápidas: Esc está reservado (cancelar/salir) y no pueden repetirse.
+        defaults = {"hotkey": "f6", "record_hotkey": "f9", "play_hotkey": "f10"}
+        used: set[str] = set()
+        for name, default in defaults.items():
+            value = str(getattr(self, name) or default).lower()
+            if value == "esc" or value in used:
+                value = default if default not in used else ""
+            setattr(self, name, value)
+            used.add(value)
         if self.key == self.hotkey:  # si no, la tecla pulsada apagaría el propio clicker
             self.key = "space"
         return self
