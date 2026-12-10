@@ -65,7 +65,8 @@ class Config:
         for name, default in defaults.items():
             value = str(getattr(self, name) or default).lower()
             if value == "esc" or value in used:
-                value = default if default not in used else ""
+                spare = [default] + [f"f{n}" for n in range(1, 13)]
+                value = next(k for k in spare if k not in used)
             setattr(self, name, value)
             used.add(value)
         if self.key == self.hotkey:  # si no, la tecla pulsada apagaría el propio clicker
