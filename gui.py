@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import queue
 import tkinter as tk
+import traceback
 from tkinter import messagebox, simpledialog, ttk
 
 import config as cfgmod
@@ -16,6 +17,7 @@ import profiles
 from clicker import Clicker
 from config import Config
 from hotkeys import HotkeyListener, display_name
+from tray import TrayIcon, make_icon
 
 BUTTON_LABELS = {"left": "Izquierdo", "right": "Derecho", "middle": "Central"}
 LABEL_TO_BUTTON = {v: k for k, v in BUTTON_LABELS.items()}
@@ -53,14 +55,46 @@ class App:
         self._countdown_text = ""
         self._fixed_pos = config.position
 
+        self._tray_state: tuple[str, str] | None = None
+        self.tray: TrayIcon | None = None
+        try:
+            self.tray = TrayIcon(on_show=lambda: self.events.put(("show", None)),
+                                 on_toggle=lambda: self.events.put(("toggle", None)),
+                                 on_quit=lambda: self.events.put(("quit", None)))
+            self.tray.start()
+        except Exception:  # sin bandeja el programa sigue funcionando igual
+            traceback.print_exc()
+            self.tray = None
+
         root.title("Autoclicker")
         root.resizable(False, False)
+        self._set_window_icon()
         self._build()
         self._load_vars()
+        root.bind("<Unmap>", self._on_unmap)
 
         self.hotkeys.start()
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._poll()
+
+    def _set_window_icon(self) -> None:
+        try:
+            from PIL import ImageTk
+            self._window_icon = ImageTk.PhotoImage(make_icon("#27ae60"))  # guardar referencia
+            self.root.iconphoto(True, self._window_icon)
+        except Exception:
+            pass
+
+    def _on_unmap(self, event) -> None:
+        """Al minimizar, esconder la ventana y dejar solo el icono de la bandeja."""
+        if (event.widget is self.root and self.tray and self.v_to_tray.get()
+                and self.root.state() == "iconic"):
+            self.root.withdraw()
+
+    def _show_window(self) -> None:
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
 
     def _hotkey_names(self) -> set[str]:
         c = self.config
@@ -115,10 +149,16 @@ class App:
             self.hotkey_labels[target] = label
             self.hotkey_btns[target] = btn
 
+        opts = ttk.Frame(main)
+        opts.grid(row=4, column=0, sticky="w", padx=8)
         self.v_topmost = tk.BooleanVar()
-        ttk.Checkbutton(main, text="Ventana siempre visible", variable=self.v_topmost,
+        ttk.Checkbutton(opts, text="Ventana siempre visible", variable=self.v_topmost,
                         command=lambda: self.root.attributes("-topmost", self.v_topmost.get())
-                        ).grid(row=4, column=0, sticky="w", padx=8)
+                        ).grid(row=0, column=0, sticky="w")
+        self.v_to_tray = tk.BooleanVar(value=self.tray is not None)
+        ttk.Checkbutton(opts, text="Minimizar a la bandeja", variable=self.v_to_tray,
+                        state="normal" if self.tray else "disabled"
+                        ).grid(row=0, column=1, sticky="w", padx=(12, 0))
 
     def _build_clicker_tab(self, tab: ttk.Frame, pad: dict) -> None:
         # Velocidad
@@ -291,6 +331,9 @@ class App:
             state, text = "off", "DETENIDO"
         if self.status.cget("text") != text:
             self.status.config(text=text, bg=COLORS[state])
+        if self.tray and self._tray_state != (state, text):
+            self._tray_state = (state, text)
+            self.tray.set_state("off" if state == "wait" else state, text)
 
         busy = self._countdown_job is not None
         hk, rec, play = (display_name(c.hotkey), display_name(c.record_hotkey),
@@ -498,6 +541,11 @@ class App:
                     self._on_hotkey(kind)
                 elif kind == "captured":
                     self._on_captured(*value)
+                elif kind == "show":
+                    self._show_window()
+                elif kind == "quit":
+                    self._on_close()
+                    return
                 # "state": no hace falta nada, _refresh_status lo refleja abajo
         except queue.Empty:
             pass
@@ -511,6 +559,8 @@ class App:
         self.hotkeys.stop()
         self.clicker.shutdown()
         self.player.shutdown()
+        if self.tray:
+            self.tray.stop()
         self._sync()
         self.root.destroy()
 
