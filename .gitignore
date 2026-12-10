@@ -1,0 +1,30 @@
+# --- Virtual environments ---
+venv/
+.venv/
+env/
+ENV/
+
+# --- Python compiled files and cache ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# --- Packaging and executables (PyInstaller) ---
+dist/
+build/
+*.spec
+*.egg-info/
+
+# --- Code editors (VS Code, PyCharm) ---
+.vscode/
+.idea/
+
+# --- Operating system files (Windows & Mac) ---
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Environment variables and logs ---
+.env
+*.log
