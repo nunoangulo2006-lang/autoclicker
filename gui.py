@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import queue
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, simpledialog, ttk
 
 import config as cfgmod
+import profiles
 from clicker import Clicker
 from config import Config
 from hotkeys import HotkeyListener, display_name
@@ -59,9 +60,24 @@ class App:
         self.status = tk.Label(main, font=("Segoe UI", 14, "bold"), fg="white", pady=6)
         self.status.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
 
+        # Perfiles
+        prof = ttk.Frame(main)
+        prof.grid(row=1, column=0, columnspan=2, sticky="ew", **pad)
+        ttk.Label(prof, text="Perfil:").grid(row=0, column=0, sticky="w")
+        self.v_profile = tk.StringVar()
+        self.profile_box = ttk.Combobox(prof, textvariable=self.v_profile, state="readonly",
+                                        width=18)
+        self.profile_box.grid(row=0, column=1, padx=6)
+        self.profile_box.bind("<<ComboboxSelected>>", lambda e: self._load_profile())
+        ttk.Button(prof, text="Guardar", width=8,
+                   command=self._save_profile).grid(row=0, column=2)
+        ttk.Button(prof, text="Borrar", width=7,
+                   command=self._delete_profile).grid(row=0, column=3, padx=(4, 0))
+        self._refresh_profiles()
+
         # Velocidad
         speed = ttk.LabelFrame(main, text="Velocidad", padding=6)
-        speed.grid(row=1, column=0, columnspan=2, sticky="ew", **pad)
+        speed.grid(row=2, column=0, columnspan=2, sticky="ew", **pad)
         self.v_cps = tk.StringVar()
         self.v_jitter = tk.StringVar()
         ttk.Label(speed, text="Clics por segundo:").grid(row=0, column=0, sticky="w")
@@ -73,7 +89,7 @@ class App:
 
         # Acción: ratón o tecla
         click = ttk.LabelFrame(main, text="Acción", padding=6)
-        click.grid(row=2, column=0, columnspan=2, sticky="ew", **pad)
+        click.grid(row=3, column=0, columnspan=2, sticky="ew", **pad)
         self.v_action = tk.StringVar()
         self.v_button = tk.StringVar()
         self.v_double = tk.BooleanVar()
@@ -97,7 +113,7 @@ class App:
 
         # Posición
         posf = ttk.LabelFrame(main, text="Posición", padding=6)
-        posf.grid(row=3, column=0, columnspan=2, sticky="ew", **pad)
+        posf.grid(row=4, column=0, columnspan=2, sticky="ew", **pad)
         self.v_posmode = tk.StringVar()
         ttk.Radiobutton(posf, text="Donde esté el cursor", value="cursor",
                         variable=self.v_posmode).grid(row=0, column=0, sticky="w")
@@ -111,7 +127,7 @@ class App:
 
         # Límites
         lim = ttk.LabelFrame(main, text="Parar automáticamente (0 = nunca)", padding=6)
-        lim.grid(row=4, column=0, columnspan=2, sticky="ew", **pad)
+        lim.grid(row=5, column=0, columnspan=2, sticky="ew", **pad)
         self.v_limit_clicks = tk.StringVar()
         self.v_limit_secs = tk.StringVar()
         ttk.Label(lim, text="Tras N clics:").grid(row=0, column=0, sticky="w")
@@ -123,7 +139,7 @@ class App:
 
         # Tecla rápida
         hk = ttk.Frame(main)
-        hk.grid(row=5, column=0, columnspan=2, sticky="ew", **pad)
+        hk.grid(row=6, column=0, columnspan=2, sticky="ew", **pad)
         ttk.Label(hk, text="Tecla activar/desactivar:").grid(row=0, column=0, sticky="w")
         self.hotkey_label = ttk.Label(hk, font=("Segoe UI", 10, "bold"), width=12)
         self.hotkey_label.grid(row=0, column=1, sticky="w", padx=6)
@@ -132,13 +148,13 @@ class App:
 
         # Inicio / contador
         self.start_btn = ttk.Button(main, command=self._on_start_button)
-        self.start_btn.grid(row=6, column=0, sticky="ew", **pad)
+        self.start_btn.grid(row=7, column=0, sticky="ew", **pad)
         self.clicks_label = ttk.Label(main, text="Clics: 0")
-        self.clicks_label.grid(row=6, column=1, sticky="e", **pad)
+        self.clicks_label.grid(row=7, column=1, sticky="e", **pad)
         self.v_topmost = tk.BooleanVar()
         ttk.Checkbutton(main, text="Ventana siempre visible", variable=self.v_topmost,
                         command=lambda: self.root.attributes("-topmost", self.v_topmost.get())
-                        ).grid(row=7, column=0, columnspan=2, sticky="w", padx=8)
+                        ).grid(row=8, column=0, columnspan=2, sticky="w", padx=8)
 
     def _load_vars(self) -> None:
         c = self.config
@@ -183,6 +199,38 @@ class App:
         busy = state != "off"
         hint = display_name(self.config.hotkey)
         self.start_btn.config(text=f"Detener ({hint})" if busy else f"Iniciar ({hint})")
+
+    # ------------------------------------------------------------ perfiles
+
+    def _refresh_profiles(self) -> None:
+        self.profile_box.config(values=sorted(profiles.load_all(), key=str.lower))
+
+    def _load_profile(self) -> None:
+        if profiles.apply_profile(self.v_profile.get(), self.config):
+            self._fixed_pos = self.config.position
+            self._load_vars()
+            cfgmod.save(self.config)
+
+    def _save_profile(self) -> None:
+        name = simpledialog.askstring("Guardar perfil", "Nombre del perfil (p. ej. el juego):",
+                                      initialvalue=self.v_profile.get(), parent=self.root)
+        name = (name or "").strip()
+        if not name:
+            return
+        if name in profiles.load_all() and name != self.v_profile.get() and not \
+                messagebox.askyesno("Guardar perfil", f"«{name}» ya existe. ¿Sobrescribirlo?"):
+            return
+        self._sync()
+        profiles.save_profile(name, self.config)
+        self._refresh_profiles()
+        self.v_profile.set(name)
+
+    def _delete_profile(self) -> None:
+        name = self.v_profile.get()
+        if name and messagebox.askyesno("Borrar perfil", f"¿Borrar el perfil «{name}»?"):
+            profiles.delete_profile(name)
+            self.v_profile.set("")
+            self._refresh_profiles()
 
     # ------------------------------------------------------------ acciones
 
