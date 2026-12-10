@@ -28,3 +28,6 @@ desktop.ini
 # --- Environment variables and logs ---
 .env
 *.log
+
+# --- User settings ---
+config.json
