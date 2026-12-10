@@ -10,9 +10,11 @@ import traceback
 from dataclasses import replace
 from typing import Callable
 
+from pynput.keyboard import Controller as KeyboardController
 from pynput.mouse import Button, Controller
 
 from config import Config
+from hotkeys import name_to_key
 
 BUTTONS = {"left": Button.left, "right": Button.right, "middle": Button.middle}
 
@@ -40,6 +42,7 @@ class Clicker:
         self.on_state = on_state  # se llama (desde el hilo del clicker) al empezar/terminar
         self.clicks = 0
         self._mouse = Controller()
+        self._keyboard = KeyboardController()
         self._start = threading.Event()  # pide empezar una sesión
         self._stop = threading.Event()   # pide terminar la sesión actual
         self._quit = threading.Event()
@@ -104,9 +107,17 @@ class Clicker:
             except Exception:
                 traceback.print_exc()
 
-    def _session(self, cfg: Config) -> None:
+    def _actions(self, cfg: Config):
+        """Devuelve (pulsar, soltar) para un ratón o una tecla, según la configuración."""
+        if cfg.action == "key":
+            key = name_to_key(cfg.key)
+            return (lambda: self._keyboard.press(key)), (lambda: self._keyboard.release(key))
         button = BUTTONS.get(cfg.button, Button.left)
-        pos = tuple(cfg.position) if cfg.position else None
+        return (lambda: self._mouse.press(button)), (lambda: self._mouse.release(button))
+
+    def _session(self, cfg: Config) -> None:
+        press, release = self._actions(cfg)
+        pos = tuple(cfg.position) if cfg.position and cfg.action == "mouse" else None
         self.clicks = 0
         t0 = time.perf_counter()
         deadline = t0 + cfg.limit_seconds if cfg.limit_seconds > 0 else None
@@ -115,7 +126,7 @@ class Clicker:
             self._mouse.position = pos
 
         if cfg.mode == "hold":
-            self._hold(button, deadline)
+            self._hold(press, release, deadline)
             return
 
         interval = 1.0 / cfg.cps
@@ -125,7 +136,9 @@ class Clicker:
             while not self._stop.is_set():
                 if pos:
                     self._mouse.position = pos
-                self._mouse.click(button, count)
+                for _ in range(count):
+                    press()
+                    release()
                 self.clicks += 1
                 if cfg.limit_clicks and self.clicks >= cfg.limit_clicks:
                     break
@@ -141,13 +154,13 @@ class Clicker:
                 if not self._sleep_until(next_t):
                     break
 
-    def _hold(self, button: Button, deadline: float | None) -> None:
-        self._mouse.press(button)
+    def _hold(self, press, release, deadline: float | None) -> None:
+        press()
         try:
             timeout = None if deadline is None else max(0.0, deadline - time.perf_counter())
             self._stop.wait(timeout)
         finally:
-            self._mouse.release(button)
+            release()
 
     def _sleep_until(self, target: float) -> bool:
         """Espera hasta `target`. Devuelve False si se pidió parar mientras tanto."""
