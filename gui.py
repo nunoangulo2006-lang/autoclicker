@@ -71,21 +71,29 @@ class App:
         ttk.Spinbox(speed, from_=0, to=50, increment=5, width=8,
                     textvariable=self.v_jitter).grid(row=1, column=1, sticky="w", padx=6)
 
-        # Clic
-        click = ttk.LabelFrame(main, text="Clic", padding=6)
+        # Acción: ratón o tecla
+        click = ttk.LabelFrame(main, text="Acción", padding=6)
         click.grid(row=2, column=0, columnspan=2, sticky="ew", **pad)
+        self.v_action = tk.StringVar()
         self.v_button = tk.StringVar()
         self.v_double = tk.BooleanVar()
         self.v_mode = tk.StringVar()
-        ttk.Label(click, text="Botón:").grid(row=0, column=0, sticky="w")
+        ttk.Radiobutton(click, text="Ratón:", value="mouse",
+                        variable=self.v_action).grid(row=0, column=0, sticky="w")
         ttk.Combobox(click, textvariable=self.v_button, state="readonly", width=10,
                      values=list(BUTTON_LABELS.values())).grid(row=0, column=1, sticky="w", padx=6)
-        ttk.Checkbutton(click, text="Doble clic", variable=self.v_double).grid(
+        ttk.Radiobutton(click, text="Tecla:", value="key",
+                        variable=self.v_action).grid(row=1, column=0, sticky="w")
+        self.key_label = ttk.Label(click, font=("Segoe UI", 10, "bold"), width=10)
+        self.key_label.grid(row=1, column=1, sticky="w", padx=6)
+        self.key_btn = ttk.Button(click, text="Elegir", command=self._capture_key)
+        self.key_btn.grid(row=1, column=2, sticky="w", padx=6)
+        ttk.Checkbutton(click, text="Doble pulsación", variable=self.v_double).grid(
             row=0, column=2, sticky="w", padx=6)
-        ttk.Radiobutton(click, text="Clics repetidos", value="click",
-                        variable=self.v_mode).grid(row=1, column=0, columnspan=2, sticky="w")
+        ttk.Radiobutton(click, text="Pulsaciones repetidas", value="click",
+                        variable=self.v_mode).grid(row=2, column=0, columnspan=2, sticky="w")
         ttk.Radiobutton(click, text="Mantener pulsado", value="hold",
-                        variable=self.v_mode).grid(row=1, column=2, sticky="w", padx=6)
+                        variable=self.v_mode).grid(row=2, column=2, sticky="w", padx=6)
 
         # Posición
         posf = ttk.LabelFrame(main, text="Posición", padding=6)
@@ -136,6 +144,7 @@ class App:
         c = self.config
         self.v_cps.set(f"{c.cps:g}")
         self.v_jitter.set(f"{c.jitter * 100:g}")
+        self.v_action.set(c.action)
         self.v_button.set(BUTTON_LABELS[c.button])
         self.v_double.set(c.double)
         self.v_mode.set(c.mode)
@@ -148,12 +157,14 @@ class App:
         p = self._fixed_pos
         self.pos_label.config(text=f"({p[0]}, {p[1]})" if p else "(sin capturar)")
         self.hotkey_label.config(text=display_name(self.config.hotkey))
+        self.key_label.config(text=display_name(self.config.key))
 
     def _sync(self) -> None:
         """Pasa lo escrito en la ventana a la configuración, la valida y la guarda."""
         c = self.config
         c.cps = _num(self.v_cps.get(), c.cps)
         c.jitter = _num(self.v_jitter.get(), c.jitter * 100) / 100
+        c.action = self.v_action.get()
         c.button = LABEL_TO_BUTTON.get(self.v_button.get(), "left")
         c.double = self.v_double.get()
         c.mode = self.v_mode.get()
@@ -217,7 +228,11 @@ class App:
 
     def _capture_hotkey(self) -> None:
         self.hotkey_btn.config(text="Pulsa una tecla… (Esc cancela)", state="disabled")
-        self.hotkeys.capture_next(lambda name: self.events.put(("captured", name)))
+        self.hotkeys.capture_next(lambda name: self.events.put(("captured", ("hotkey", name))))
+
+    def _capture_key(self) -> None:
+        self.key_btn.config(text="Pulsa… (Esc)", state="disabled")
+        self.hotkeys.capture_next(lambda name: self.events.put(("captured", ("key", name))))
 
     # ------------------------------------------------------- bucle de eventos
 
@@ -230,10 +245,14 @@ class App:
                 elif kind == "toggle":
                     self._toggle_from_hotkey()
                 elif kind == "captured":
-                    if value != "esc":
-                        self.config.hotkey = value
+                    target, name = value
+                    if name != "esc":
+                        setattr(self.config, target, name)
+                        if target == "key":
+                            self.v_action.set("key")
                         self._sync()
                     self.hotkey_btn.config(text="Cambiar", state="normal")
+                    self.key_btn.config(text="Elegir", state="normal")
                     self._refresh_labels()
                     if not self.clicker.running and not self._countdown_job:
                         self._set_status("off")
