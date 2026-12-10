@@ -8,6 +8,7 @@ from pathlib import Path
 
 BUTTONS = ("left", "right", "middle")
 MODES = ("click", "hold")
+ACTIONS = ("mouse", "key")
 
 
 def app_dir() -> Path:
@@ -23,6 +24,8 @@ CONFIG_PATH = app_dir() / "config.json"
 @dataclass
 class Config:
     cps: float = 10.0               # clics por segundo
+    action: str = "mouse"           # mouse = hacer clic | key = pulsar una tecla
+    key: str = "space"              # tecla a pulsar cuando action == "key"
     button: str = "left"            # left | right | middle
     double: bool = False            # doble clic en cada pulsación
     mode: str = "click"             # click = clics repetidos | hold = mantener pulsado
@@ -34,6 +37,8 @@ class Config:
 
     def validate(self) -> "Config":
         self.cps = min(max(float(self.cps), 0.1), 1000.0)
+        self.action = self.action if self.action in ACTIONS else "mouse"
+        self.key = str(self.key or "space").lower()
         self.button = self.button if self.button in BUTTONS else "left"
         self.double = bool(self.double)
         self.mode = self.mode if self.mode in MODES else "click"
@@ -48,6 +53,8 @@ class Config:
         self.hotkey = str(self.hotkey or "f6").lower()
         if self.hotkey == "esc":  # Esc está reservado para cancelar/salir
             self.hotkey = "f6"
+        if self.key == self.hotkey:  # si no, la tecla pulsada apagaría el propio clicker
+            self.key = "space"
         return self
 
 
