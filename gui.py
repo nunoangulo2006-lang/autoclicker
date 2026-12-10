@@ -34,8 +34,8 @@ class App:
         self.config = config
         self.events: queue.Queue = queue.Queue()
         self.clicker = Clicker(config, on_state=lambda on: self.events.put(("state", on)))
-        self.hotkeys = HotkeyListener(lambda: self.config.hotkey,
-                                      lambda: self.events.put(("toggle", None)))
+        self.hotkeys = HotkeyListener(
+            lambda: {self.config.hotkey: lambda: self.events.put(("toggle", None))})
         self._countdown_job: str | None = None
         self._fixed_pos = config.position
 

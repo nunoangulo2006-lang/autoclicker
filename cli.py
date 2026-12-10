@@ -12,7 +12,7 @@ def run(config: Config) -> None:
     clicker = Clicker(config, on_state=lambda on: print(
         "[ACTIVO]" if on else f"[DETENIDO] {clicker.clicks} clics", flush=True))
     done = threading.Event()
-    hotkeys = HotkeyListener(lambda: config.hotkey, clicker.toggle, extra={"esc": done.set})
+    hotkeys = HotkeyListener(lambda: {config.hotkey: clicker.toggle, "esc": done.set})
     hotkeys.start()
 
     print(f"Autoclicker: {config.cps:g} CPS, botón {config.button}, modo {config.mode}")

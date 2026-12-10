@@ -21,6 +21,15 @@ def key_to_name(key) -> str | None:
     return None
 
 
+def name_to_key(name: str):
+    """Inverso de key_to_name: de 'f6' / 'x' / 'vk65' a una tecla que pynput puede pulsar."""
+    if name in Key.__members__:
+        return Key[name]
+    if name.startswith("vk") and name[2:].isdigit():
+        return KeyCode.from_vk(int(name[2:]))
+    return KeyCode.from_char(name)
+
+
 def display_name(name: str) -> str:
     return name.replace("_", " ").upper()
 
@@ -33,15 +42,10 @@ def _key_id(key):
 
 
 class HotkeyListener:
-    def __init__(
-        self,
-        get_hotkey: Callable[[], str],
-        on_toggle: Callable[[], None],
-        extra: dict[str, Callable[[], None]] | None = None,
-    ):
-        self._get_hotkey = get_hotkey
-        self._on_toggle = on_toggle
-        self._extra = extra or {}
+    def __init__(self, get_bindings: Callable[[], dict[str, Callable[[], None]]]):
+        """`get_bindings` devuelve {nombre_tecla: acción}. Se consulta en cada pulsación,
+        así que cambiar una tecla en los ajustes tiene efecto al momento."""
+        self._get_bindings = get_bindings
         self._capture_cb: Callable[[str], None] | None = None
         self._down: set = set()
         self._lock = threading.Lock()
@@ -72,10 +76,10 @@ class HotkeyListener:
                 capture, self._capture_cb = self._capture_cb, None
             if capture:
                 capture(name)
-            elif name == self._get_hotkey():
-                self._on_toggle()
-            elif name in self._extra:
-                self._extra[name]()
+                return
+            action = self._get_bindings().get(name)
+            if action:
+                action()
         except Exception:  # una excepción aquí mataría el listener
             traceback.print_exc()
 
