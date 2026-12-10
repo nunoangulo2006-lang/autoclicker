@@ -1,9 +1,7 @@
 """Motor de clics: corre en su propio hilo para no bloquear la interfaz ni el teclado."""
 from __future__ import annotations
 
-import ctypes
 import random
-import sys
 import threading
 import time
 import traceback
@@ -15,26 +13,9 @@ from pynput.mouse import Button, Controller
 
 from config import Config
 from hotkeys import name_to_key
+from timing import TimerResolution, wait_until
 
 BUTTONS = {"left": Button.left, "right": Button.right, "middle": Button.middle}
-
-# Los últimos milisegundos antes de cada clic se esperan "en activo" para clavar el intervalo.
-_SPIN_MARGIN = 0.0015
-
-
-class _TimerResolution:
-    """Sube la resolución del temporizador de Windows a 1 ms mientras se hace clic
-    (por defecto es ~15,6 ms, lo que limitaría los CPS a unos 60)."""
-
-    def __enter__(self):
-        if sys.platform == "win32":
-            ctypes.windll.winmm.timeBeginPeriod(1)
-        return self
-
-    def __exit__(self, *exc):
-        if sys.platform == "win32":
-            ctypes.windll.winmm.timeEndPeriod(1)
-
 
 class Clicker:
     def __init__(self, config: Config, on_state: Callable[[bool], None] | None = None):
@@ -132,7 +113,7 @@ class Clicker:
         interval = 1.0 / cfg.cps
         count = 2 if cfg.double else 1
         next_t = t0
-        with _TimerResolution():
+        with TimerResolution():
             while not self._stop.is_set():
                 if pos:
                     self._mouse.position = pos
@@ -151,7 +132,7 @@ class Clicker:
                     next_t = now  # muy retrasados (el PC se trabó): no recuperar a ráfagas
                 if deadline and next_t >= deadline:
                     break
-                if not self._sleep_until(next_t):
+                if not wait_until(next_t, self._stop):
                     break
 
     def _hold(self, press, release, deadline: float | None) -> None:
@@ -161,17 +142,3 @@ class Clicker:
             self._stop.wait(timeout)
         finally:
             release()
-
-    def _sleep_until(self, target: float) -> bool:
-        """Espera hasta `target`. Devuelve False si se pidió parar mientras tanto."""
-        while True:
-            remaining = target - time.perf_counter()
-            if remaining <= 0:
-                return not self._stop.is_set()
-            if remaining > _SPIN_MARGIN:
-                if self._stop.wait(remaining - _SPIN_MARGIN):
-                    return False
-            elif self._stop.is_set():
-                return False
-            else:
-                time.sleep(0)
