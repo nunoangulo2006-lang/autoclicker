@@ -17,7 +17,7 @@ Autoclicker para videojuegos en Windows, hecho en Python. Hace clics o pulsa tec
 
 ## Teclas rápidas
 
-Funcionan en todo Windows, aunque la ventana activa sea el juego. Se pueden cambiar desde la ventana.
+Funcionan en todo Windows, aunque la ventana activa sea el juego. Se pueden cambiar desde la ventana.Tienes también opcion de cambiar las teclas asignadas para la aplicación.
 
 | Tecla | Acción |
 |---|---|
