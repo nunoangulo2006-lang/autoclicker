@@ -21,7 +21,7 @@ from tray import TrayIcon, make_icon
 
 BUTTON_LABELS = {"left": "Izquierdo", "right": "Derecho", "middle": "Central"}
 LABEL_TO_BUTTON = {v: k for k, v in BUTTON_LABELS.items()}
-COUNTDOWN = 3  # segundos para llevar el ratón al juego al usar los botones de la ventana
+COUNTDOWN = 8  # segundos para llevar el ratón al juego al usar los botones de la ventana
 
 COLORS = {"off": "#c0392b", "on": "#27ae60", "wait": "#d68910",
           "rec": "#8e44ad", "play": "#2471a3"}
